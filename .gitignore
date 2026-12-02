@@ -33,6 +33,7 @@ Thumbs.db
 # data/pdfs/
 data/vectors/
 data/sqlite/
+data/wiki/
 data/knowledge_base/images/
 
 # ============= 本地 HF 模型权重 (下载到这里就不要推了) =============

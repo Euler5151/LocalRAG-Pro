@@ -38,6 +38,30 @@ python main.py benchmark          # 对比 6 种切片策略
 python main.py chat               # 交互式多轮对话 (测试 Query 改写)
 ```
 
+## 检索评估
+
+`benchmarks/qa_eval.jsonl` 包含 20 条基于制度 PDF 标注的问题 (问题 / 期望页码 / 答案关键词)。
+
+```bash
+python benchmarks/eval_retrieval.py                  # MultiQuery + Hybrid + Rerank
+python benchmarks/eval_retrieval.py --no-multi-query # 只评估单查询检索
+python benchmarks/eval_retrieval.py --top-k 3
+```
+
+输出 Hit@k、MRR、关键词召回、页码命中 (允许跨页区间)。
+
+评估集:
+
+- `benchmarks/qa_eval.jsonl`: 20 条制度 PDF 问题
+- `benchmarks/wiki_eval.jsonl`: 22 条 Agent 主题问题 (需把额外 Markdown 语料放入 `data/wiki/`, 该目录递归扫描且不入库)
+
+```bash
+python benchmarks/eval_retrieval.py --qa benchmarks/wiki_eval.jsonl
+python benchmarks/eval_retrieval.py --qa benchmarks/wiki_eval.jsonl --fusion rrf
+```
+
+当前 124 chunk 混合语料下, PDF 集 Hit@1=100%, Wiki 集 Hit@1=86.36%, MRR@4=0.9318。RRF 已作为可选融合方式实现, 但在该评估集上未带来提升, 默认仍使用 weighted。
+
 ## 核心亮点
 
 | 能力 | 说明 |

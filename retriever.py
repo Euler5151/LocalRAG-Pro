@@ -152,6 +152,7 @@ class HybridRetriever:
         faiss_index: faiss.IndexFlat,
         embedding_provider: Any,
         alpha: float = 0.5,
+        fusion: str = "weighted",
     ):
         """
         参数:
@@ -159,11 +160,13 @@ class HybridRetriever:
             faiss_index: FAISS 向量索引 (flat L2)
             embedding_provider: 用于 query embedding 的 Provider (来自 embeddings.py)
             alpha: BM25 和 Vector 的融合权重, 0.0 纯 BM25, 1.0 纯 Vector
+            fusion: 融合方式, weighted 为加权求和, rrf 为倒数排名融合
         """
         self.chunk_contents = chunk_contents
         self.faiss_index = faiss_index
         self.embedding_provider = embedding_provider
         self.alpha = alpha
+        self.fusion = fusion
 
         # 建 BM25 索引
         tokenized = [_tokenize_chinese(c) for c in chunk_contents]
@@ -172,7 +175,7 @@ class HybridRetriever:
         # chunk 内容 → 索引位置, 方便反查
         self.content_to_idx = {c: i for i, c in enumerate(chunk_contents)}
 
-        print(f"[HybridRetriever] 初始化完成, chunks={len(chunk_contents)}, alpha={alpha}")
+        print(f"[HybridRetriever] 初始化完成, chunks={len(chunk_contents)}, alpha={alpha}, fusion={fusion}")
 
     def search(self, query: str, k: int = 4) -> List[Dict[str, Any]]:
         """
@@ -207,8 +210,11 @@ class HybridRetriever:
                     if idx != -1 and idx < len(self.chunk_contents):
                         vector_scores[idx] = 1.0 - (distances[0][i] / max_dist)
 
-        # 加权融合
-        hybrid_scores = self.alpha * vector_scores + (1 - self.alpha) * bm25_norm
+        # 加权融合 或 RRF 融合
+        if self.fusion == "rrf":
+            hybrid_scores = self._rrf_scores(bm25_scores, distances, indices)
+        else:
+            hybrid_scores = self.alpha * vector_scores + (1 - self.alpha) * bm25_norm
 
         # 取 top-k
         top_indices = np.argsort(hybrid_scores)[::-1][:k]
@@ -221,6 +227,34 @@ class HybridRetriever:
                 "idx": int(idx),
             })
         return results
+
+    def _rrf_scores(self, bm25_scores: np.ndarray, distances, indices, rrf_k: int = 60) -> np.ndarray:
+        """
+        倒数排名融合 (Reciprocal Rank Fusion)
+
+        BM25 与向量各自按名次贡献 1/(k+rank), 避免两路分数量纲不可比。
+        alpha 仍用于调节两路权重: vector 权重 alpha, BM25 权重 1-alpha。
+        """
+        scores = np.zeros(len(self.chunk_contents))
+
+        # BM25 名次 (只统计得分大于 0 的文档)
+        bm25_order = np.argsort(bm25_scores)[::-1]
+        for rank, idx in enumerate(bm25_order, 1):
+            if bm25_scores[idx] <= 0:
+                break
+            scores[idx] += (1 - self.alpha) / (rrf_k + rank)
+
+        # 向量名次 (L2 距离升序)
+        if len(distances) > 0:
+            vec_pairs = sorted(
+                [(d, i) for d, i in zip(distances[0], indices[0]) if i != -1],
+                key=lambda x: x[0],
+            )
+            for rank, (_, idx) in enumerate(vec_pairs, 1):
+                if idx < len(self.chunk_contents):
+                    scores[idx] += self.alpha / (rrf_k + rank)
+
+        return scores
 
 
 # ============================================================
@@ -267,7 +301,8 @@ class KnowledgeBase:
         print(f"[KnowledgeBase] 构建索引, chunks={len(self.chunk_contents)}")
 
         # 分批计算 embedding, 避免单次调用文本过长
-        batch_size = 32
+        # DashScope text-embedding-v1 单次最多 25 条, 这里取 16 留出余量
+        batch_size = 16
         all_vecs = []
         for i in range(0, len(self.chunk_contents), batch_size):
             batch = self.chunk_contents[i:i + batch_size]
@@ -327,6 +362,8 @@ class KnowledgeBase:
         return {
             "content": record["content"],
             "page": record.get("page", -1),
+            "page_start": record.get("page_start", record.get("page", -1)),
+            "page_end": record.get("page_end", record.get("page", -1)),
             "start_index": record.get("start_index", 0),
             "source": record.get("source", ""),
             "idx": idx,

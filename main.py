@@ -55,7 +55,7 @@ def _read_markdown(md_path: str) -> str:
     Markdown 没有物理页码概念, 这里直接按 UTF-8 读入原文,
     由调用方把整篇统一标成 page=0 (表示"无页码")。
     """
-    with open(md_path, "r", encoding="utf-8") as f:
+    with open(md_path, "r", encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -73,11 +73,17 @@ def cmd_build(args, cfg):
 
     pdf_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), pdf_dir)
     vector_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), vector_dir)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
 
     # 支持 PDF 与 Markdown 两种知识源 (Markdown 无页码)
     pdf_files = sorted(glob.glob(os.path.join(pdf_dir, "*.pdf")))
     md_files = sorted(glob.glob(os.path.join(pdf_dir, "*.md")))
-    source_files_all = pdf_files + md_files
+
+    # 可选: 额外的 Markdown 语料目录 (递归扫描, 用于扩充评估语料)
+    wiki_dir = os.path.join(base_dir, cfg["paths"].get("wiki_dir", "data/wiki"))
+    wiki_files = sorted(glob.glob(os.path.join(wiki_dir, "**", "*.md"), recursive=True))
+
+    source_files_all = pdf_files + md_files + wiki_files
     if not source_files_all:
         print(f"错误: 未在 {pdf_dir} 找到 PDF 或 Markdown 文件")
         print(f"请把 .pdf 或 .md 放到 {pdf_dir} 目录下, 或者通过 --pdf 指定单个文件")
@@ -97,11 +103,17 @@ def cmd_build(args, cfg):
         min_chunk_len=chunk_cfg.get("min_chunk_len", 50),
     )
 
-    # 处理每个 PDF, 合并成一个大知识库
+    # 处理每个文件, 合并成一个大知识库
     all_chunk_records: List[Dict[str, Any]] = []
+    wiki_file_set = set(wiki_files)
 
     for file_path in source_files_all:
-        file_name = os.path.basename(file_path)
+        is_wiki = file_path in wiki_file_set
+        if is_wiki:
+            rel = os.path.relpath(file_path, wiki_dir).replace("\\", "/")
+            file_name = f"wiki/{rel}"
+        else:
+            file_name = os.path.basename(file_path)
         is_pdf = file_path.lower().endswith(".pdf")
         print(f"\n{'='*60}")
         print(f"处理 {'PDF' if is_pdf else 'Markdown'}: {file_name}")
@@ -169,25 +181,28 @@ def _get_llm_completion(cfg):
     return completion
 
 
-def cmd_query(query_text: str, cfg, conversation_history: str = ""):
-    """基于已有索引执行问答"""
+def _build_query_components(cfg):
+    """
+    一次性构建查询所需的全部组件
+
+    单次 query 时现场构建; 交互式 chat 时只构建一次并复用,
+    避免每轮重复加载 Embedding / FAISS / BM25 / Reranker。
+    """
     from embeddings import get_embedding_provider
-    from retriever import KnowledgeBase, HybridRetriever, LocalReranker, _generate_multi_queries
+    from retriever import KnowledgeBase, HybridRetriever, LocalReranker
     from query_rewriter import QueryRewriter
 
     vector_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), cfg["paths"]["vector_dir"])
+    if not os.path.exists(os.path.join(vector_dir, "index.faiss")):
+        print(f"错误: 未找到索引文件 {vector_dir}/index.faiss")
+        print("请先运行: python main.py build")
+        return None
+
     emb_cfg = cfg["embedding"]
     ret_cfg = cfg["retriever"]
     rerank_cfg = cfg["reranker"]
     rewrite_cfg = cfg["query_rewriter"]
-    llm_cfg = cfg["llm"]
 
-    if not os.path.exists(os.path.join(vector_dir, "index.faiss")):
-        print(f"错误: 未找到索引文件 {vector_dir}/index.faiss")
-        print("请先运行: python main.py build")
-        return
-
-    # Embedding + Reranker + LLM
     eb_provider = get_embedding_provider(provider_name=emb_cfg["provider"])
     llm_completion = _get_llm_completion(cfg)
 
@@ -195,26 +210,77 @@ def cmd_query(query_text: str, cfg, conversation_history: str = ""):
     if rerank_cfg.get("enabled", True):
         reranker = LocalReranker(model_dir=rerank_cfg["model_dir"], top_k=rerank_cfg["top_k"])
 
-    # 加载知识库
     kb = KnowledgeBase.load(vector_dir, eb_provider)
-
-    # HybridRetriever
     hybrid = HybridRetriever(
         chunk_contents=kb.chunk_contents,
         faiss_index=kb.faiss_index,
         embedding_provider=eb_provider,
         alpha=ret_cfg["hybrid"]["alpha"],
+        fusion=ret_cfg["hybrid"].get("fusion", "weighted"),
     )
+
+    rewriter = None
+    if rewrite_cfg.get("enabled", True):
+        rewriter = QueryRewriter(model=rewrite_cfg.get("model", "qwen-max"))
+
+    return {
+        "embedding_provider": eb_provider,
+        "llm_completion": llm_completion,
+        "reranker": reranker,
+        "kb": kb,
+        "hybrid": hybrid,
+        "rewriter": rewriter,
+    }
+
+
+def _format_page_label(doc: dict) -> str:
+    """把 chunk 的页码区间格式化为引用标签 (跨页显示为 第 5-6 页)"""
+    page = doc.get("page", -1)
+    if page <= 0:
+        return "无页码"
+    start = doc.get("page_start", page)
+    end = doc.get("page_end", page)
+    if start > 0 and end > 0 and end > start:
+        return f"第 {start}-{end} 页"
+    return f"第 {page} 页"
+
+
+def cmd_query(query_text: str, cfg, conversation_history: str = "", components=None):
+    """基于已有索引执行问答"""
+    from embeddings import get_embedding_provider
+    from retriever import KnowledgeBase, HybridRetriever, LocalReranker, _generate_multi_queries
+    from query_rewriter import QueryRewriter
+
+    vector_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), cfg["paths"]["vector_dir"])
+    ret_cfg = cfg["retriever"]
+    llm_cfg = cfg["llm"]
+
+    if not os.path.exists(os.path.join(vector_dir, "index.faiss")):
+        print(f"错误: 未找到索引文件 {vector_dir}/index.faiss")
+        print("请先运行: python main.py build")
+        return
+
+    # 组件: 多轮对话时由 cmd_chat 传入复用, 单次查询时现场构建
+    if components is None:
+        components = _build_query_components(cfg)
+        if components is None:
+            return
+
+    eb_provider = components["embedding_provider"]
+    llm_completion = components["llm_completion"]
+    reranker = components["reranker"]
+    kb = components["kb"]
+    hybrid = components["hybrid"]
+    rewriter = components["rewriter"]
 
     # ---- Query 改写 ----
     final_query = query_text
     detected_type = ""
     rewrite_confidence = 0.0
 
-    if rewrite_cfg.get("enabled", True):
+    if rewriter is not None:
         print(f"\n{'='*60}")
         print("[Query 改写]")
-        rewriter = QueryRewriter(model=rewrite_cfg.get("model", "qwen-max"))
         rewrite_result = rewriter.auto_rewrite_and_execute(
             query_text, conversation_history=conversation_history,
         )
@@ -283,16 +349,15 @@ def cmd_query(query_text: str, cfg, conversation_history: str = ""):
     context_parts = []
     for i, d in enumerate(docs):
         source = d.get("source", "未知")
-        page = d.get("page", -1)
-        page_label = f"第 {page} 页" if page > 0 else "无页码"
+        page_label = _format_page_label(d)
         context_parts.append(f"资料 {i+1} (来源: {source}, {page_label})\n{d['content']}")
     context = "\n\n".join(context_parts)
 
     qa_prompt = llm_cfg["qa_prompt"].format(context=context, query=query_text)
     answer = llm_completion(qa_prompt)
 
-    # 汇总来源页码 (Markdown 的 page=0 不计入页码)
-    source_pages = sorted({d["page"] for d in docs if d["page"] > 0})
+    # 汇总来源页码 (取每个 chunk 的代表页; 跨页区间的完整信息见回答中的资料标注)
+    source_pages = sorted({d["page"] for d in docs if d.get("page", 0) > 0})
     source_files = sorted({d.get("source", "") for d in docs if d.get("source")})
 
     print(f"\n{'='*60}")
@@ -313,6 +378,11 @@ def cmd_chat(args, cfg):
 
     conversation_history_lines: List[str] = []
 
+    # 一次性构建索引与模型组件, 多轮对话复用, 避免每轮重复加载
+    components = _build_query_components(cfg)
+    if components is None:
+        return
+
     while True:
         try:
             user_input = input("你: ").strip()
@@ -332,7 +402,7 @@ def cmd_chat(args, cfg):
 
         # 用最近几轮对话作为上下文给 QueryRewriter
         recent_history = "\n".join(conversation_history_lines[-10:])
-        answer = cmd_query(user_input, cfg, conversation_history=recent_history)
+        answer = cmd_query(user_input, cfg, conversation_history=recent_history, components=components)
 
         # 把本轮对话追加到历史
         conversation_history_lines.append(f"用户: {user_input}")

@@ -151,6 +151,8 @@ def assign_pages_to_chunks(
             results.append({
                 "content": chunk,
                 "page": -1,
+                "page_start": -1,
+                "page_end": -1,
                 "start_index": 0,
             })
             continue
@@ -174,6 +176,9 @@ def assign_pages_to_chunks(
         results.append({
             "content": chunk,
             "page": most_common_page,
+            # 记录 chunk 覆盖的页码区间: 跨页 chunk 引用时显示为 "第 5-6 页"
+            "page_start": min(covered_pages) if covered_pages else most_common_page,
+            "page_end": max(covered_pages) if covered_pages else most_common_page,
             "start_index": start_idx,
         })
 

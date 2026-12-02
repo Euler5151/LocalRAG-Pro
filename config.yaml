@@ -40,6 +40,8 @@ retriever:
   # HybridSearch: BM25 + Vector 加权融合
   hybrid:
     alpha: 0.5          # 0.0 纯 BM25, 1.0 纯 Vector
+    # 融合方式: weighted 加权求和; rrf 倒数排名融合
+    fusion: weighted
   # MultiQuery: 用 LLM 生成多查询变体
   multi_query:
     enabled: true
@@ -77,6 +79,8 @@ llm:
 # ============= 路径配置 =============
 paths:
   pdf_dir: data/pdfs
+  # 可选: 额外的 Markdown 语料目录 (递归扫描), 不存在则跳过
+  wiki_dir: data/wiki
   vector_dir: data/vectors
   # Reranker 模型下载时可能需要镜像
   hf_endpoint: https://hf-mirror.com

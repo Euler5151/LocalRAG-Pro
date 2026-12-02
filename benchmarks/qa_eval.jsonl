@@ -1,0 +1,20 @@
+{"id": "q01", "question": "客户经理的考核内容分为哪两大类", "expected_pages": [1], "keywords": ["个人业绩", "工作质量"]}
+{"id": "q02", "question": "个人业绩考核包括哪三项业务", "expected_pages": [1], "keywords": ["个人资产业务", "负债业务", "卡业务"]}
+{"id": "q03", "question": "个金客户经理的职位分为哪几个等级", "expected_pages": [2], "keywords": ["客户经理助理", "高级客户经理", "资深客户经理"]}
+{"id": "q04", "question": "客户经理的基本职责包括哪些", "expected_pages": [2], "keywords": ["客户开发", "业务创新", "客户服务", "防范风险"]}
+{"id": "q05", "question": "个金客户经理的准入学历和工作经验要求是什么", "expected_pages": [3], "keywords": ["大专以上学历", "二年以上银行工作经验"]}
+{"id": "q06", "question": "个人业绩考核以哪三项指标为主", "expected_pages": [3], "keywords": ["储蓄季日均", "季有效净增发卡量", "季净增个贷余额"]}
+{"id": "q07", "question": "客户经理助理五级的考核分值是多少", "expected_pages": [3], "keywords": ["客户经理助理", "90"]}
+{"id": "q08", "question": "客户经理五级的考核分值和储蓄准入标准是多少", "expected_pages": [4], "keywords": ["115", "300万"]}
+{"id": "q09", "question": "高级客户经理五级的考核分值是多少", "expected_pages": [4], "keywords": ["高级客户经理", "140"]}
+{"id": "q10", "question": "超出最低考核标准的折算关系是什么", "expected_pages": [4], "keywords": ["50万储蓄=50万个贷=50张有效卡=5分"]}
+{"id": "q11", "question": "有效卡的定义是什么", "expected_pages": [4], "keywords": ["月均余额为100元以上"]}
+{"id": "q12", "question": "工作质量考核最多扣多少分", "expected_pages": [5], "keywords": ["最多扣50分"]}
+{"id": "q13", "question": "客户投诉一次扣多少分", "expected_pages": [5], "keywords": ["每投诉一次扣2分"]}
+{"id": "q14", "question": "收息率低于多少算不合格，如何扣分", "expected_pages": [5], "keywords": ["收息率97%以上", "每降1个百分点扣2分"]}
+{"id": "q15", "question": "不良资产每超一个百分点扣多少分", "expected_pages": [5], "keywords": ["每超一个个百分点扣1分"]}
+{"id": "q16", "question": "逾期超过三个月扣多少分", "expected_pages": [6], "keywords": ["逾期超过3个月", "扣10分"]}
+{"id": "q17", "question": "客户经理评聘的申报时间和考试时间分别是什么时候", "expected_pages": [6], "keywords": ["每年一月份", "每年二月份"]}
+{"id": "q18", "question": "客户经理的收入由哪三部分组成", "expected_pages": [7], "keywords": ["客户经理等级基本收入", "业绩奖励收入", "日常工作绩效收入"]}
+{"id": "q19", "question": "客户经理基础薪点不低于多少", "expected_pages": [8], "keywords": ["基础薪点不低于40%"]}
+{"id": "q20", "question": "本办法由谁负责解释和修改", "expected_pages": [9], "keywords": ["负责解释和修改"]}
