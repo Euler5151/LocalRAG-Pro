@@ -185,8 +185,8 @@ def _build_query_components(cfg):
     """
     一次性构建查询所需的全部组件
 
-    单次 query 时现场构建; 交互式 chat 时只构建一次并复用,
-    避免每轮重复加载 Embedding / FAISS / BM25 / Reranker。
+    单次 query 时现场构建; 交互式 chat 在首次有效提问时构建一次并复用,
+    避免启动时无用加载以及每轮重复加载 Embedding / FAISS / BM25 / Reranker。
     """
     from embeddings import get_embedding_provider
     from retriever import KnowledgeBase, HybridRetriever, LocalReranker
@@ -377,11 +377,7 @@ def cmd_chat(args, cfg):
     print("输入问题后回车, 输入 quit 或 exit 退出\n")
 
     conversation_history_lines: List[str] = []
-
-    # 一次性构建索引与模型组件, 多轮对话复用, 避免每轮重复加载
-    components = _build_query_components(cfg)
-    if components is None:
-        return
+    components = None
 
     while True:
         try:
@@ -399,6 +395,12 @@ def cmd_chat(args, cfg):
             conversation_history_lines.clear()
             print("对话历史已清空")
             continue
+
+        # 首次有效提问时构建索引与模型组件, 后续轮次复用
+        if components is None:
+            components = _build_query_components(cfg)
+            if components is None:
+                return
 
         # 用最近几轮对话作为上下文给 QueryRewriter
         recent_history = "\n".join(conversation_history_lines[-10:])
