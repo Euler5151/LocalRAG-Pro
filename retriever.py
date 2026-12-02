@@ -328,6 +328,7 @@ class KnowledgeBase:
             "content": record["content"],
             "page": record.get("page", -1),
             "start_index": record.get("start_index", 0),
+            "source": record.get("source", ""),
             "idx": idx,
         }
 

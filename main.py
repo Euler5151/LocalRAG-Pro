@@ -45,8 +45,19 @@ def _load_config():
 
 
 # ============================================================
-# 子命令 1: build — PDF → 切片 → 页码溯源 → Embedding → FAISS
+# 子命令 1: build — PDF/Markdown → 切片 → 页码溯源 → Embedding → FAISS
 # ============================================================
+
+def _read_markdown(md_path: str) -> str:
+    """
+    读取 Markdown 文件为纯文本
+
+    Markdown 没有物理页码概念, 这里直接按 UTF-8 读入原文,
+    由调用方把整篇统一标成 page=0 (表示"无页码")。
+    """
+    with open(md_path, "r", encoding="utf-8") as f:
+        return f.read()
+
 
 def cmd_build(args, cfg):
     """构建知识库索引"""
@@ -63,10 +74,13 @@ def cmd_build(args, cfg):
     pdf_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), pdf_dir)
     vector_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), vector_dir)
 
-    pdf_files = glob.glob(os.path.join(pdf_dir, "*.pdf"))
-    if not pdf_files:
-        print(f"错误: 未在 {pdf_dir} 找到 PDF 文件")
-        print(f"请把 PDF 放到 {pdf_dir} 目录下, 或者通过 --pdf 指定单个文件")
+    # 支持 PDF 与 Markdown 两种知识源 (Markdown 无页码)
+    pdf_files = sorted(glob.glob(os.path.join(pdf_dir, "*.pdf")))
+    md_files = sorted(glob.glob(os.path.join(pdf_dir, "*.md")))
+    source_files_all = pdf_files + md_files
+    if not source_files_all:
+        print(f"错误: 未在 {pdf_dir} 找到 PDF 或 Markdown 文件")
+        print(f"请把 .pdf 或 .md 放到 {pdf_dir} 目录下, 或者通过 --pdf 指定单个文件")
         return
 
     # Embedding Provider
@@ -86,25 +100,36 @@ def cmd_build(args, cfg):
     # 处理每个 PDF, 合并成一个大知识库
     all_chunk_records: List[Dict[str, Any]] = []
 
-    for pdf_path in pdf_files:
-        pdf_name = os.path.basename(pdf_path)
+    for file_path in source_files_all:
+        file_name = os.path.basename(file_path)
+        is_pdf = file_path.lower().endswith(".pdf")
         print(f"\n{'='*60}")
-        print(f"处理 PDF: {pdf_name}")
+        print(f"处理 {'PDF' if is_pdf else 'Markdown'}: {file_name}")
         print(f"{'='*60}")
 
-        full_text, char_page_mapping = extract_pdf_with_page_mapping(pdf_path)
+        if is_pdf:
+            # PDF: 走原有字符级页码溯源链路 (逻辑不变)
+            full_text, char_page_mapping = extract_pdf_with_page_mapping(file_path)
+        else:
+            # Markdown: 直接读原文, 无页码, 全篇统一标 0
+            full_text = _read_markdown(file_path)
+            char_page_mapping = [0] * len(full_text)
+
         raw_chunks = splitter.split(full_text)
         chunk_records = assign_pages_to_chunks(raw_chunks, char_page_mapping, full_text)
 
         # 给每个 chunk 标注来源文件
         for rec in chunk_records:
-            rec["source"] = pdf_name
+            rec["source"] = file_name
 
         all_chunk_records.extend(chunk_records)
 
-        # 打印这个 PDF 的统计
-        pages_found = [r["page"] for r in chunk_records if r["page"] != -1]
-        print(f"  {pdf_name}: {len(chunk_records)} 个 chunk, 页码范围 {min(pages_found)}~{max(pages_found)}")
+        # 打印这个文件的统计 (Markdown 无页码)
+        if is_pdf:
+            pages_found = [r["page"] for r in chunk_records if r["page"] != -1]
+            print(f"  {file_name}: {len(chunk_records)} 个 chunk, 页码 {min(pages_found)}~{max(pages_found)}")
+        else:
+            print(f"  {file_name}: {len(chunk_records)} 个 chunk, 无页码 (Markdown)")
 
     print(f"\n{'='*60}")
     print(f"总 chunk 数: {len(all_chunk_records)}")
@@ -248,7 +273,8 @@ def cmd_query(query_text: str, cfg, conversation_history: str = ""):
     for d in docs:
         preview = d["content"][:50].replace("\n", " ")
         rs = d.get("rerank_score", d.get("hybrid_score", 0))
-        print(f"    page={d['page']}, score={rs:.4f} | {preview}...")
+        page_label = f"page={d['page']}" if d["page"] > 0 else "page=-"
+        print(f"    {page_label}, score={rs:.4f} | {preview}...")
 
     # ---- LLM 生成回答 ----
     print(f"\n{'='*60}")
@@ -258,21 +284,22 @@ def cmd_query(query_text: str, cfg, conversation_history: str = ""):
     for i, d in enumerate(docs):
         source = d.get("source", "未知")
         page = d.get("page", -1)
-        context_parts.append(f"资料 {i+1} (来源: {source}, 第 {page} 页)\n{d['content']}")
+        page_label = f"第 {page} 页" if page > 0 else "无页码"
+        context_parts.append(f"资料 {i+1} (来源: {source}, {page_label})\n{d['content']}")
     context = "\n\n".join(context_parts)
 
     qa_prompt = llm_cfg["qa_prompt"].format(context=context, query=query_text)
     answer = llm_completion(qa_prompt)
 
-    # 汇总来源页码
-    source_pages = sorted({d["page"] for d in docs if d["page"] != -1})
+    # 汇总来源页码 (Markdown 的 page=0 不计入页码)
+    source_pages = sorted({d["page"] for d in docs if d["page"] > 0})
     source_files = sorted({d.get("source", "") for d in docs if d.get("source")})
 
     print(f"\n{'='*60}")
     print("【最终回答】")
     print(f"{answer}")
     print(f"\n【来源文档】: {', '.join(source_files) if source_files else '未知'}")
-    print(f"【来源页码】: {', '.join(str(p) for p in source_pages) if source_pages else '未知'}")
+    print(f"【来源页码】: {', '.join(str(p) for p in source_pages) if source_pages else '无页码 (Markdown 或未匹配)'}")
     print(f"【Query 类型】: {detected_type} (置信度 {rewrite_confidence:.2f})")
     print(f"{'='*60}")
 
