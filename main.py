@@ -247,9 +247,7 @@ def _format_page_label(doc: dict) -> str:
 
 def cmd_query(query_text: str, cfg, conversation_history: str = "", components=None):
     """基于已有索引执行问答"""
-    from embeddings import get_embedding_provider
-    from retriever import KnowledgeBase, HybridRetriever, LocalReranker, _generate_multi_queries
-    from query_rewriter import QueryRewriter
+    from retriever import _generate_multi_queries
 
     vector_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), cfg["paths"]["vector_dir"])
     ret_cfg = cfg["retriever"]
