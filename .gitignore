@@ -1,0 +1,45 @@
+# ============= 敏感文件 =============
+.env
+.env.local
+.env.*.local
+
+# ============= Python =============
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+build/
+dist/
+.eggs/
+
+# ============= 虚拟环境 =============
+venv/
+.venv/
+env/
+.env/
+
+# ============= IDE =============
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+
+# ============= RAG 数据目录 (PDF/索引/SQLite) =============
+# 原始测试 PDF 建议保留 (作为 demo data), 如需排除请取消注释
+# data/pdfs/
+data/vectors/
+data/sqlite/
+data/knowledge_base/images/
+
+# ============= 本地 HF 模型权重 (下载到这里就不要推了) =============
+models/
+.cache/huggingface/
+.cache/torch/
+.cache/transformers/
+
+# ============= Streamlit 临时文件 =============
+.streamlit/

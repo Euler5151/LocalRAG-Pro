@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+# LocalRAG-Pro 统一配置
+
+# ============= Embedding 配置 =============
+# 可选: dashscope | bge-m3 | gte-qwen2
+embedding:
+  provider: dashscope
+  dashscope:
+    model: text-embedding-v1
+  # 如果留空则自动从 HuggingFace 下载 (通过 hf_endpoint 镜像)
+  bge_m3:
+    model_dir: ""
+  gte_qwen2:
+    model_dir: ""
+
+# ============= Reranker 配置 =============
+reranker:
+  enabled: true
+  # 留空则自动从 HuggingFace 下载
+  model_dir: ""
+  top_k: 5
+
+# ============= 切片配置 =============
+splitter:
+  # 可选: greedy | fixed_length | sentence_boundary | llm | sliding_window | adaptive
+  strategy: greedy
+  chunk_size: 1000
+  chunk_overlap: 200
+  min_chunk_len: 50
+  separators:
+    - "\n\n"
+    - "\n"
+    - "."
+    - "。"
+    - " "
+    - ""
+
+# ============= 检索配置 =============
+retriever:
+  # HybridSearch: BM25 + Vector 加权融合
+  hybrid:
+    alpha: 0.5          # 0.0 纯 BM25, 1.0 纯 Vector
+  # MultiQuery: 用 LLM 生成多查询变体
+  multi_query:
+    enabled: true
+    num_queries: 3
+  # 召回数量
+  initial_k: 10         # 粗召回数量（Rerank 前）
+  final_k: 4            # 精排后保留数量
+
+# ============= Query 改写配置 =============
+query_rewriter:
+  enabled: true
+  model: qwen-max
+  auto_route: true      # 自动识别 5 类 Query 类型路由
+
+# ============= LLM 配置 =============
+llm:
+  provider: dashscope
+  # 可选: qwen-turbo (快/免费), qwen-plus (强/付费), qwen-max (最强/最贵)
+  model: qwen-plus
+  # 问答 Prompt 模板（强制基于知识库作答，知识不足时拒答）
+  qa_prompt: |
+    你是一个专业的知识库问答助手。请严格根据下面的参考资料回答用户问题。
+
+    【参考资料】
+    {context}
+
+    【用户问题】
+    {query}
+
+    【回答要求】
+    1. 只能基于参考资料内容回答，不要编造资料以外的信息
+    2. 如果参考资料不足以回答问题，请直接说"根据现有知识库无法回答这个问题"
+    3. 回答要简洁明了，并在要点后面标注对应的来源页码
+
+# ============= 路径配置 =============
+paths:
+  pdf_dir: data/pdfs
+  vector_dir: data/vectors
+  # Reranker 模型下载时可能需要镜像
+  hf_endpoint: https://hf-mirror.com

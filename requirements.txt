@@ -1,0 +1,39 @@
+# -*- coding: utf-8 -*-
+# LocalRAG-Pro 依赖清单
+
+# PDF 解析
+PyPDF2>=3.0.0
+
+# LangChain 核心
+langchain>=0.3.0
+langchain-community>=0.3.0
+langchain-text-splitters>=0.3.0
+langchain-core>=0.3.0
+
+# 向量数据库
+faiss-cpu>=1.7.4
+
+# Embedding 本地模型（可选，默认用 DashScope 在线）
+FlagEmbedding>=1.3.5
+sentence-transformers>=3.4.1
+# modelscope>=1.25.0
+
+# Reranker 本地模型（可选，默认用本地 bge-reranker-large）
+torch>=2.0.0
+transformers>=4.39.2
+
+# 中文分词
+jieba>=0.42.1
+
+# BM25 关键词检索
+rank-bm25>=0.2.2
+
+# 百炼 DashScope
+dashscope>=1.14.0
+# 国内网络镜像
+# HF_ENDPOINT=https://hf-mirror.com
+
+# 通用工具
+pyyaml>=6.0.0
+numpy>=1.24.0
+tqdm>=4.65.0
