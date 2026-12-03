@@ -14,6 +14,11 @@ LocalRAG-Pro/
 ├── query_rewriter.py    # 5 类 Query 自动识别路由 (上下文依赖 / 对比 / 模糊指代 / 多意图 / 反问)
 ├── config.yaml          # 统一配置
 ├── requirements.txt
+├── benchmarks/
+│   ├── eval_retrieval.py    # 严格关键词 / 语义等价 / 方向对照评估
+│   ├── qa_eval.jsonl        # 20 条制度 PDF 标注
+│   ├── wiki_eval.jsonl      # 22 条 Wiki 标注与人工等价表达
+│   └── direction_eval.jsonl # 2 组正反方向、共 4 问
 └── data/
     ├── pdfs/            # 放原始 PDF
     └── vectors/         # FAISS 索引 (运行时重建, 不入库)
@@ -48,19 +53,23 @@ python benchmarks/eval_retrieval.py --no-multi-query # 只评估单查询检索
 python benchmarks/eval_retrieval.py --top-k 3
 ```
 
-输出 Hit@k、MRR、关键词召回、页码命中 (允许跨页区间)。
+输出 Hit@k、MRR、关键词召回、页码命中 (允许跨页区间)。有人工等价标注时，同时输出语义等价 Hit@k / MRR；带 `direction_pair` 时，输出双向语义 Hit@1 的方向对照结果。
 
 评估集:
 
 - `benchmarks/qa_eval.jsonl`: 20 条制度 PDF 问题
 - `benchmarks/wiki_eval.jsonl`: 22 条 Agent 主题问题 (需把额外 Markdown 语料放入 `data/wiki/`, 该目录递归扫描且不入库)
+- `benchmarks/direction_eval.jsonl`: CLI↔MCP、Hermes↔OpenClaw 两组比较方向对照
+
+`semantic_keyword_groups` 使用人工确认的等价表达，任一组内关键词全部出现才计算语义命中，不调用 LLM 判断，也不改变严格关键词指标。
 
 ```bash
 python benchmarks/eval_retrieval.py --qa benchmarks/wiki_eval.jsonl
 python benchmarks/eval_retrieval.py --qa benchmarks/wiki_eval.jsonl --fusion rrf
+python benchmarks/eval_retrieval.py --qa benchmarks/direction_eval.jsonl
 ```
 
-当前 124 chunk 混合语料下, PDF 集 Hit@1=100%, Wiki 集 Hit@1=86.36%, MRR@4=0.9318。RRF 已作为可选融合方式实现, 但在该评估集上未带来提升, 默认仍使用 weighted。
+当前 124 chunk 混合语料下, PDF 集严格 Hit@1=100%；Wiki 集严格 Hit@1=86.36%、MRR@4=0.9318，加入2条人工等价标注后的语义 Hit@1=95.45%、MRR@4=0.9773。方向对照为1/2组双向语义 Hit@1，仅 CLI↔MCP 的 MCP 优势问法仍存在精排方向偏差；正确证据仍在 Top-2，因此暂不调整 Reranker，保留该对照集持续监测。RRF 已作为可选融合方式实现, 但在该评估集上未带来提升, 默认仍使用 weighted。
 
 ## 核心亮点
 

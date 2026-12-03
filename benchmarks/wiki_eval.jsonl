@@ -5,7 +5,7 @@
 {"id": "w05", "question": "搭建本地 MCP 对 Python 版本有什么要求", "expected_pages": [], "keywords": ["Python3.10及以上"]}
 {"id": "w06", "question": "基于哪个库可以用大约十行代码实现本地 MCP 服务", "expected_pages": [], "keywords": ["fastmcp"]}
 {"id": "w07", "question": "远程 MCP 适合什么场景", "expected_pages": [], "keywords": ["24小时运行", "团队共享"]}
-{"id": "w08", "question": "CLI 相比 MCP 的核心优势是什么", "expected_pages": [], "keywords": ["token消耗极低", "执行效率高"]}
+{"id": "w08", "question": "CLI 相比 MCP 的核心优势是什么", "expected_pages": [], "keywords": ["token消耗极低", "执行效率高"], "semantic_keyword_groups": [["token消耗极低", "执行效率高"], ["透明可调试", "可组合性强", "可借力成熟生态"]]}
 {"id": "w09", "question": "MCP 相比 CLI 的核心优势是什么", "expected_pages": [], "keywords": ["可控性强", "安全性高"]}
 {"id": "w10", "question": "未来 CLI 和 MCP 会如何分工", "expected_pages": [], "keywords": ["个人、轻量级、本地化", "企业级、云端"]}
 {"id": "w11", "question": "Hermes 的记忆架构分为哪几层", "expected_pages": [], "keywords": ["提示词记忆", "会话检索", "skill程序性记忆", "Honcho"]}
@@ -19,4 +19,4 @@
 {"id": "w19", "question": "prompt 设计的 R-T-C-F 框架指什么", "expected_pages": [], "keywords": ["R-T-C-F框架", "角色+任务+上下文+输出格式"]}
 {"id": "w20", "question": "OpenClaw 的 skill 可以通过什么命令安装", "expected_pages": [], "keywords": ["npx clawhub@latest install"]}
 {"id": "w21", "question": "OpenClaw 的十六个 skill 分为哪六大类", "expected_pages": [], "keywords": ["降本增效", "搜索网络", "系统自动化", "自我进化", "内容创作", "商业化"]}
-{"id": "w22", "question": "Hermes 和 OpenClaw 的核心定位有什么不同", "expected_pages": [], "keywords": ["自进化常驻型AI代理", "自托管AI网关平台"]}
+{"id": "w22", "question": "Hermes 和 OpenClaw 的核心定位有什么不同", "expected_pages": [], "keywords": ["自进化常驻型AI代理", "自托管AI网关平台"], "semantic_keyword_groups": [["自进化常驻型AI代理", "自托管AI网关平台"], ["AI员工", "调度中心"]]}

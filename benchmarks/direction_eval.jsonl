@@ -1,0 +1,4 @@
+{"id":"w08","question":"CLI 相比 MCP 的核心优势是什么","expected_pages":[],"keywords":["token消耗极低","执行效率高"],"semantic_keyword_groups":[["token消耗极低","执行效率高"],["透明可调试","可组合性强","可借力成熟生态"]],"direction_pair":"cli_mcp_advantage"}
+{"id":"w09","question":"MCP 相比 CLI 的核心优势是什么","expected_pages":[],"keywords":["可控性强","安全性高"],"semantic_keyword_groups":[["可控性强","安全性高"]],"direction_pair":"cli_mcp_advantage"}
+{"id":"w23","question":"Hermes 相比 OpenClaw 的核心优势是什么","expected_pages":[],"keywords":["学习进化","持久记忆"],"semantic_keyword_groups":[["学习进化","持久记忆"],["跨会话记忆","经验沉淀"],["自动总结沉淀技能","持续优化"]],"direction_pair":"hermes_openclaw_advantage"}
+{"id":"w24","question":"OpenClaw 相比 Hermes 的核心优势是什么","expected_pages":[],"keywords":["多渠道连接调度","成熟技能生态"],"semantic_keyword_groups":[["多渠道连接调度","成熟技能生态"],["多平台接入","对外调度"],["丰富的现成技能库","即插即用"]],"direction_pair":"hermes_openclaw_advantage"}
