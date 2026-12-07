@@ -60,6 +60,23 @@ python main.py benchmark          # 对比 6 种切片策略
 python main.py chat               # 交互式多轮对话 (测试 Query 改写)
 ```
 
+### GPU 加速 (可选)
+
+Reranker 加载时会自动选择设备: 检测到可用 CUDA 就用 GPU, 否则回落到 CPU, 不需要改代码。Windows 上 `pip install torch` 默认可能是 CPU 版, 想用 GPU 需要装 CUDA 版:
+
+```bash
+# RTX 50 系 (Blackwell, sm_120) 需要 cu128 及以上
+pip install --force-reinstall torch torchvision --index-url https://download.pytorch.org/whl/cu128
+```
+
+验证:
+
+```bash
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+`python main.py query ...` 启动时若打印 `[Reranker] 加载完成, 使用设备: cuda` 即已生效。GPU 只加速本地 `bge-reranker-large` 精排, Embedding 与 LLM 仍走 DashScope 云端; 若要让 Embedding 也本地化, 把 `config.yaml` 的 `embedding.provider` 改为 `bge-m3` 或 `gte-qwen2` 并准备对应权重。
+
 ## 检索评估
 
 `benchmarks/qa_eval.jsonl` 包含 20 条基于制度 PDF 标注的问题 (问题 / 期望页码 / 答案关键词)。
