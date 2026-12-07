@@ -41,6 +41,21 @@ LocalRAG-Pro/
     └── vectors/         # FAISS 索引 (运行时重建, 不入库)
 ```
 
+## 模块职责
+
+| 文件 | 职责 | 核心类 / 函数 |
+|------|------|--------------|
+| `config.yaml` | 所有可调参数集中配置 | 切片、检索、改写、LLM、路径 |
+| `main.py` | CLI 编排层 | `cmd_build`, `cmd_query`, `cmd_chat`, `cmd_benchmark` |
+| `splitter.py` | 6 种切片策略与统一入口 | `ChunkManager`, `greedy_split_text` |
+| `page_tracker.py` | 字符级页码映射, 众数定页 | `extract_pdf_with_page_mapping`, `assign_pages_to_chunks` |
+| `embeddings.py` | 3 种 Embedding Provider | `DashScopeProvider`, `BGEM3Provider`, `GTEQwen2Provider` |
+| `retriever.py` | 索引构建持久化、混合检索、本地精排、MultiQuery | `KnowledgeBase`, `HybridRetriever`, `LocalReranker` |
+| `query_rewriter.py` | 5 类 Query 识别与改写 | `QueryRewriter` |
+| `benchmarks/eval_retrieval.py` | 检索质量评估 | Hit@k / MRR / 页码命中 / 语义等价 / 方向对照 |
+
+模块依赖单向, 无循环: `main.py` 调用 `splitter` / `page_tracker` / `retriever` / `query_rewriter`, `retriever` 使用 `embeddings`。这也是 Enterprise-RAG-Platform 能直接内嵌其五个模块快照的原因。
+
 ## 快速开始
 
 ```bash
@@ -115,17 +130,94 @@ embedding:
     model_dir: ""              # 留空自动下载
 ```
 
-## 检索流水线
+## 项目逻辑
+
+### build: 建索引
+
+```
+data/pdfs/*.pdf + *.md + data/wiki/**/*.md
+        |
+        +- PDF --> extract_pdf_with_page_mapping
+        |            逐页 PyPDF2.extract_text
+        |            同时生成 char_page_mapping (每个字符属于第几页)
+        |
+        +- MD  --> 直接读原文, char_page_mapping 全部填 0 (表示无页码)
+                      |
+        ChunkManager.split(strategy="greedy")
+                      |
+        assign_pages_to_chunks (三级匹配定位起点 -> 取覆盖页众数)
+                      |
+        打上 source 文件名 -> 汇总所有文件的 chunk
+                      |
+        KnowledgeBase.build (每批 16 条调 DashScope Embedding)
+                      |
+        data/vectors/  index.faiss + chunk_records.pkl + chunk_contents.pkl
+```
+
+页码不是「chunk 起始字符所在页」, 而是 chunk 覆盖的所有字符中出现次数最多的页, 用来解决 overlap 场景下的页码漂移; 同时记录 `page_start/page_end`, 支持跨页 chunk 标注为「第 5-6 页」。原文中找不到 chunk 时逐级降级: 原样匹配 -> 前 80 字符匹配 -> 空白规范化后反推原位置。
+
+### query / chat: 问答
 
 ```
 用户 query
-  → QueryRewriter (5 类自动改写)
-  → MultiQuery (3 变体)
-  → 每个变体走 HybridSearch (BM25 + Vector)
-  → 合并去重
-  → LocalReranker 精排
-  → LLM 生成最终回答 (带页码标注)
+  → QueryRewriter (LLM 判定 5 类之一后分路改写)
+  → MultiQuery (默认 3 变体, 失败退化为单查询)
+  → 每个变体走 HybridSearch (BM25 + Vector, alpha=0.5)
+  → 按 idx 合并去重
+  → LocalReranker 精排 (有 CUDA 自动上 GPU)
+  → LLM 生成最终回答 (带来源与页码标注)
 ```
+
+`chat` 与 `query` 共用同一套流程, 区别只有两点: 组件只构建一次并复用; 把最近 10 行对话历史传给 QueryRewriter。回答 Prompt 使用原始问题而非改写后的问题, 改写结果只用于检索。
+
+## 关键设计
+
+1. **greedy 切片是「按段落贪心合并」**: 长段落先按中英文句读二次拆分, 单句仍超长才硬切; overlap 携带完整尾部段落或句子, 不是固定字符数; `min_chunk_len=50` 允许文档标题这类短块并入下一块。
+2. **混合分数是「批内相对」的**: BM25 除以本次查询最高分, 向量用 `1 - dist/max_dist`, 其中 `max_dist` 是本次召回批次内的最大距离。因此 `hybrid_score` 只能用于排序, 不能跨查询比较, 也不代表真实相似度。
+3. **RRF 是可选分支, 默认不启用**: 默认 `fusion: weighted`; 在当前评估集上 RRF 未带来提升, 结论保留在 README 与配置注释中。
+4. **同一套检索流水线存在两份实现**: CLI 在 `cmd_query` 内联手写 MultiQuery -> Hybrid -> Rerank, 评估走 `KnowledgeBase.hybrid_multi_query_rerank`。两处逻辑等价但代码重复, 改动检索流程时必须同步修改两处。
+5. **评估口径分三层**: 严格关键词命中、人工等价语义命中、页码命中 (允许跨页区间)。评估只跑检索、不调用生成, Hit@k 反映「证据能否被召回」, 与回答质量解耦。
+
+## 配置项生效情况
+
+| 配置 | 是否生效 | 备注 |
+|------|---------|------|
+| `embedding.provider` | 是 | `embedding.dashscope.model` 不会被读取, `DashScopeProvider` 固定用默认的 `text-embedding-v1` |
+| `reranker.enabled / model_dir / top_k` | 是 | `model_dir` 留空时依次查 `BGE_RERANKER_DIR` 环境变量、`./models/bge-reranker-large`, 最后走 HF 镜像下载 |
+| `splitter.*` | 是 | 只影响 build, 改完必须重建索引 |
+| `retriever.hybrid.alpha / fusion` | 是 | weighted 或 rrf |
+| `retriever.multi_query.enabled` | CLI 是 | 评估脚本读的是顶层 `multi_query_enabled`, 实际总是开启, 只能用 `--no-multi-query` 关闭 |
+| `query_rewriter.model` | 是 | 改写用 qwen-max, 作答用 `llm.model` (qwen-plus), 两者不同 |
+| `llm.qa_prompt` | 是 | 拒答约束写在这个模板里 |
+
+## 阅读顺序
+
+### 第一轮: 骨架 (先跑通再读)
+
+1. 本文档的定位表、目录结构与快速开始。
+2. `config.yaml` 全文, 先知道有哪些可调参数。
+3. `main.py` 只看三个函数: `cmd_build` (L62-L155)、`_build_query_components` (L184-L233)、`cmd_query` (L248-L369)。
+
+读完标准: 能在纸上画出 build 与 query 两条流程图。
+
+### 第二轮: 核心逻辑 (按数据流顺序)
+
+4. `splitter.py` 的 `greedy_split_text` (L44-L99), 其余 5 种策略只看输入输出差异。
+5. `page_tracker.py` 全文, 重点是三级匹配 (L130-L149) 与众数取页 (L169-L174)。
+6. `embeddings.py` 只看 `BaseEmbeddingProvider` 接口与工厂函数 (L183-L208)。
+7. `retriever.py` 按 `LocalReranker` (L41-L127) -> `HybridRetriever.search` (L179-L228) -> `KnowledgeBase.build/save/load` (L291-L354) -> `_generate_multi_queries` (L441-L483) 的顺序。
+8. `query_rewriter.py` 重点看 `auto_rewrite_and_execute` 的路由分支 (L241-L281)。
+
+读完标准: 能回答「overlap 会导致什么错」「页码是怎么定出来的」「hybrid_score 为什么不能跨查询比较」。
+
+### 第三轮: 可测量性
+
+9. `benchmarks/eval_retrieval.py`, 对照 `benchmarks/qa_eval.jsonl` 的标注格式。
+10. 运行 `python main.py benchmark` 对比 6 种切片策略的 chunk 长度分布; 再运行 `python benchmarks/eval_retrieval.py` 看 Hit@1 / MRR / 页码命中分别对应代码的哪一段。
+
+### 最小路径
+
+时间有限时只读三处: `config.yaml` -> `main.py` 的 `cmd_build`/`cmd_query` -> `retriever.py` 的 `search`/`rerank`。这已覆盖约 80% 的项目逻辑, `page_tracker.py` 是唯一需要逐行细读的算法文件。
 
 ## 许可
 
