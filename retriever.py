@@ -47,10 +47,9 @@ class LocalReranker:
     """
 
     DEFAULT_REPO_ID = "BAAI/bge-reranker-large"
-    # 本地常见安装路径 (按优先顺序)
+    # 本地模型目录候选 (按优先顺序): 环境变量 BGE_RERANKER_DIR → 项目内相对路径
     LOCAL_CANDIDATES = [
-        r"D:\M\models\BAAI\bge-reranker-large",
-        r"D:\models\BAAI\bge-reranker-large",
+        os.environ.get("BGE_RERANKER_DIR", ""),
         "./models/bge-reranker-large",
     ]
 
@@ -58,7 +57,7 @@ class LocalReranker:
         # 三级降级: 显式指定 → 本地常见路径 → HF repo id
         if not model_dir:
             for cand in self.LOCAL_CANDIDATES:
-                if os.path.exists(cand):
+                if cand and os.path.exists(cand):
                     model_dir = cand
                     print(f"[Reranker] 发现本地模型: {cand}")
                     break
