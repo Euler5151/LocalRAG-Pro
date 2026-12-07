@@ -103,3 +103,7 @@ embedding:
   → LocalReranker 精排
   → LLM 生成最终回答 (带页码标注)
 ```
+
+## 许可
+
+本项目采用 [MIT](LICENSE) 许可证。
