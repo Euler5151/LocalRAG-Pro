@@ -2,6 +2,23 @@
 
 > 本地单模态知识库问答系统 —— HybridSearch + LocalReranker + char 级页码溯源 + 5 类 Query 自动改写
 
+## 项目定位与核心优势
+
+四个项目里的「检索质量工程」底座：不做多引擎编排、不做多模态，只把单路检索的每个环节做到可测量、可归因、可替换。
+
+| 优势 | 具体做法与实测 |
+|------|----------------|
+| **可量化的检索工程** | 20 条制度 PDF + 22 条 Wiki 标注 + 2 组方向对照；PDF 集严格 Hit@1 100%，Wiki 集严格 Hit@1 86.36%、MRR@4 0.9318，加入人工等价标注后语义 Hit@1 95.45%、MRR@4 0.9773 |
+| **char 级页码溯源** | 用 PyMuPDF 取每个 chunk 的 `start_index`，以「该位置在各页的覆盖量众数」定页；跨页 chunk 记录页码区间，比按行数估算精确 |
+| **5 类 Query 自动改写** | 上下文依赖补全、对比问句拆分、模糊指代展开、多意图分离、反问转陈述，由 `query_rewriter.py` 判定后分路处理 |
+| **MultiQuery + Hybrid + Rerank 三段召回** | jieba 分词 BM25 + FAISS 稠密向量按 alpha 融合，3 个查询变体合并去重后交本地 `bge-reranker-large` 精排 |
+| **融合策略可切换** | weighted 与 RRF 两种融合都实现并对比过，当前评估集上 RRF 未带来提升，默认保留 weighted，结论写在 README 而不是只留默认值 |
+| **Embedding 可替换** | DashScope / BGE-M3 / GTE-Qwen2 三种 Provider 一行配置切换，便于横向比较向量模型 |
+| **三级降级模型加载** | Reranker 依次尝试「用户指定路径 → 本地常见路径扫描 → HuggingFace 自动下载（走 hf-mirror.com）」，缺少本地权重时不直接失败 |
+| **被复用为底座** | Enterprise-RAG-Platform 内置本项目五个模块的稳定快照，说明模块边界清晰、可独立复用 |
+
+**在四个项目中的定位**：它是检索底座，优势在「测得准、调得动、可替换」；需要多引擎编排看 Enterprise，需要图文同库看 Multimodal，需要复杂表格看 Table-RAG。
+
 ## 目录结构
 
 ```
@@ -70,17 +87,6 @@ python benchmarks/eval_retrieval.py --qa benchmarks/direction_eval.jsonl
 ```
 
 当前 124 chunk 混合语料下, PDF 集严格 Hit@1=100%；Wiki 集严格 Hit@1=86.36%、MRR@4=0.9318，加入2条人工等价标注后的语义 Hit@1=95.45%、MRR@4=0.9773。方向对照为1/2组双向语义 Hit@1，仅 CLI↔MCP 的 MCP 优势问法仍存在精排方向偏差；正确证据仍在 Top-2，因此暂不调整 Reranker，保留该对照集持续监测。RRF 已作为可选融合方式实现, 但在该评估集上未带来提升, 默认仍使用 weighted。
-
-## 核心亮点
-
-| 能力 | 说明 |
-|------|------|
-| **char 级页码溯源** | PyMuPDF 拿到每个 chunk 在原文里的 start_index，start_index 在每页覆盖量的众数 = 该 chunk 的页码。比 line counting 精确得多 |
-| **HybridSearch** | BM25 (jieba 分词) + FAISS 稠密向量按 alpha 加权融合，默认 alpha=0.5 |
-| **LocalReranker** | 本地 `BAAI/bge-reranker-large` 精排，默认 top_k=5 |
-| **MultiQueryRetriever** | DashScope qwen-plus 生成 3 个查询变体，合并去重后再 Hybrid + Rerank |
-| **5 类 Query 改写** | 上下文依赖自动补全、对比问句拆分、模糊指代展开、多意图分离、反问转陈述句 |
-| **三级降级模型加载** | 用户指定路径 → 本地常见路径扫描 → HuggingFace 自动下载 (通过 hf-mirror.com) |
 
 ## Embedding 切换
 
